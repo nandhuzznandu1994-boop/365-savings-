@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>365-day rupee savings 2027</title>
+<meta name="claude:search" content="A tracker for the 365-day savings challenge in rupees. Tap each amount from ₹1 to ₹365 once you have saved it and watch the total grow to ₹66,795. It looks like a grid of number tiles, like a digital piggy bank or gullak.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef6f3;--card:#fff;--ink:#103b36;--soft:#4d6b66;--line:#c5ddd6;--done:#f2a71b;--doneink:#2b1b00}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c211e;--card:#143330;--ink:#e6f4f0;--soft:#9dbdb6;--line:#2b524c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c211e;--card:#143330;--ink:#e6f4f0;--soft:#9dbdb6;--line:#2b524c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Baloo 2',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:8px 0 12px;z-index:2}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3}
+h1{font-size:1rem;font-weight:500;margin:0;color:var(--soft)}
+#total{font-size:2.8rem;font-weight:800;line-height:1.1}
+progress{width:100%;height:12px;accent-color:var(--done)}
+p{margin:4px 0;color:var(--soft)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+button{font:500 1rem 'Baloo 2',system-ui,sans-serif;min-height:48px;border:1px solid var(--line);border-radius:50%;aspect-ratio:1;background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--done);border-color:var(--done);color:var(--doneink);font-weight:800}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>My 2027 gullak: saved so far</h1>
+<div id="total">₹0</div>
+<progress id="bar" max="66795" value="0" aria-label="Savings progress"></progress>
+<p id="stats"></p>
+<p id="note" role="status">Loading your savings…</p>
+</header>
+<p>Each day, put aside any amount you haven’t ticked yet, then tap it. Tap again to undo.</p>
+<div id="grid"></div>
+</main>
+<script>
+const KEY='gullak2027', grid=document.getElementById('grid'), $=id=>document.getElementById(id);
+let done=new Set(), ref=null, ready=false, dirty=false, writing=false;
+const rs=n=>'₹'+n.toLocaleString('en-IN');
+for(let i=1;i<=365;i++){
+  const b=document.createElement('button');
+  b.textContent=i; b.disabled=true; b.setAttribute('aria-pressed','false');
+  b.onclick=()=>{done.has(i)?done.delete(i):done.add(i); draw(); save();};
+  grid.appendChild(b);
+}
+function draw(){
+  let sum=0; done.forEach(n=>sum+=n);
+  [...grid.children].forEach((b,i)=>{b.setAttribute('aria-pressed',done.has(i+1)); b.disabled=!ready;});
+  $('total').textContent=rs(sum); $('bar').value=sum;
+  $('stats').textContent=done.size+' of 365 days done, '+rs(66795-sum)+' left to reach '+rs(66795);
+}
+async function save(){
+  if(!ref){
+    try{localStorage.setItem(KEY,JSON.stringify([...done]))}
+    catch(e){$('note').textContent='This browser isn’t saving your ticks.'}
+    return;
+  }
+  dirty=true;
+  if(writing)return;
+  writing=true;
+  try{while(dirty){dirty=false; await ref.set({done:[...done]});} $('note').textContent='Saved';}
+  catch(e){$('note').textContent='Couldn’t save the last tap. Check your internet and tap it again twice.';}
+  writing=false;
+}
+function local(){
+  try{done=new Set(JSON.parse(localStorage.getItem(KEY))||[])}catch(e){}
+  ready=true; $('note').textContent='Saved on this device only'; draw();
+}
+(async()=>{
+  draw();
+  try{
+    const db=window.claude&&await claude.use('db'), user=db&&await claude.use('user');
+    if(!user)return local();
+    const id=await user.id();
+    const doc=db.doc('data/users/'+id+'/gullak2027');
+    ref=doc;
+    const timer=setTimeout(()=>{if(!ready)$('note').textContent='Still loading. Check your internet.'},10000);
+    doc.onSnapshot(s=>{
+      if(!s.exists&&s.metadata&&s.metadata.fromCache)return;
+      clearTimeout(timer);
+      if(!writing&&!dirty)done=new Set(s.exists?s.data().done:[]);
+      if(!ready)$('note').textContent='Your ticks save automatically';
+      ready=true; draw();
+    },()=>{$('note').textContent='Couldn’t load your savings. Open the page again.'});
+  }catch(e){ref=null; local();}
+})();
+</script>
+</body>
+</html>
